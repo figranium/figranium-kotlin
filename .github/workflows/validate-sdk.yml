@@ -1,7 +1,7 @@
-name: Validate automation-only SDK
+name: Validate SDK
 on:
   push:
-    branches: [refactor/automation-only-sdk]
+    branches: [main]
   pull_request:
     branches: [main]
 jobs:

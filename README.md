@@ -59,6 +59,8 @@ val result = client.runTask<JsonElement>(
     ExecuteTaskOptions(variables = mapOf("query" to JsonPrimitive("Kotlin SDK"))),
 )
 
+Saved Task execution uses `POST /api/tasks/{id}/api` with an API key authorized for `tasks:run`. The old path is retired in Browsers v1.
+
 println(result.data)
 println(result.outcome) // success | error | stopped | crashed | anti_bot
 ```

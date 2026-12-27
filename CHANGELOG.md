@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the canonical `POST /api/tasks/{id}/api` endpoint for saved Task execution, compatible with Browsers v1.
+
 - Preserve the distinction between omitted, explicit `null` (fresh), and named `cookieStateId` values when decoding and re-encoding Tasks; add round-trip tests.
 - Added session-only `tasks.deleteVersion(id, versionId)` for Figranium v0.21 Task version deletion, with response, encoding and CSRF regression coverage.
 - Corrected Cabinet list decoding for the v0.21 `{ defaultCabinetId, cabinets }` response envelope.

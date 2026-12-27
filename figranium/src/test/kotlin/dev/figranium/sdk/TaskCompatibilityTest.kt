@@ -19,6 +19,28 @@ import org.junit.Test
 class TaskCompatibilityTest {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
 
+    @Test fun savedTaskRunUsesCanonicalRoute() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val transport = OkHttpClient.Builder().addInterceptor { chain ->
+            requests.add(chain.request())
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body("""{"success":true,"outcome":"success","data":[1],"runId":"run-1"}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val client = Figranium(authentication = FigraniumAuthentication.ApiKey("test-key"), httpClient = transport)
+        val result = client.runTask<List<Int>>("task/1", ExecuteTaskOptions(runId = "run-1"))
+        assertEquals(true, result.success)
+        assertEquals(listOf(1), result.data)
+        assertEquals("run-1", result.runId)
+        assertEquals("POST", requests.single().method)
+        assertEquals("/api/tasks/task%2F1/api", requests.single().url.encodedPath)
+        assertEquals("Bearer test-key", requests.single().header("Authorization"))
+    }
+
     @Test fun cookieStateSupportsOmittedFreshAndNamed() {
         val base = Task(name = "Search", url = "https://example.com", mode = "agent")
         val omitted = json.parseToJsonElement(json.encodeToString(Task.serializer(), base)).jsonObject
