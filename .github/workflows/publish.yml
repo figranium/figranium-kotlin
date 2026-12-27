@@ -9,34 +9,40 @@ permissions:
   contents: read
 
 concurrency:
-  group: maven-central-${{ github.event.release.tag_name || github.ref }}
+  group: maven-central-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Verify published tag and release date
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_TYPE" == "tag" ]]
+          TAG="$GITHUB_REF_NAME"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$TAG" == "v0.3.1" && "$(TZ=Africa/Cairo date +%F)" != "2026-12-29" ]]; then
+            echo "::error::The Browsers v1 compatible SDK release is scheduled for December 29 (Cairo)."
+            exit 1
+          fi
+          STATUS="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.draft == false and .prerelease == false')"
+          [[ "$STATUS" == "true" ]]
+          SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)"
+          [[ "$SHA" == "$GITHUB_SHA" ]]
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Resolve latest version tag
+      - name: Resolve selected version tag
         id: version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [ -n "$RELEASE_TAG" ]; then
-            TAG="$RELEASE_TAG"
-          else
-            TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname | head -n 1)"
-          fi
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::No valid semantic version tag found"
-            exit 1
-          fi
+          TAG="$GITHUB_REF_NAME"
+          VERSION="${TAG#v}"
+          [[ "$(sed -n 's/^VERSION_NAME=//p' gradle.properties)" == "$VERSION" ]]
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-      - name: Check out selected release
-        run: git checkout --detach "refs/tags/${{ steps.version.outputs.tag }}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -61,6 +67,13 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
       - name: Verify
         run: ./gradlew check
+      - name: Confirm Cairo publication date
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "v0.3.1" && "$(TZ=Africa/Cairo date +%F)" != "2026-12-29" ]]; then
+            echo "::error::Hold registry publication outside December 29 (Cairo)."
+            exit 1
+          fi
+
       - name: Publish and release on Maven Central
         run: ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache -PVERSION_NAME=${{ steps.version.outputs.version }}
         env:
