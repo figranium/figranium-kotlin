@@ -4,6 +4,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
@@ -93,7 +94,10 @@ class Figranium @JvmOverloads constructor(
             headers.forEach { (key, value) -> header(key, value) }; options.headers.forEach { (key, value) -> header(key, value) }
             if (authentication is FigraniumAuthentication.ApiKey) header(authentication.header, if (authentication.header.equals("authorization", true)) "Bearer ${authentication.value}" else authentication.value)
         }.build()
-        val call = safeHttpClient.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build().newCall(request)
+        val call = safeHttpClient.newBuilder()
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(options.timeoutMillis ?: 0L, TimeUnit.MILLISECONDS)
+            .build().newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { close(FigraniumException(code = "NETWORK_ERROR", message = "Unable to open Figranium stream: ${e.message}")) }
             override fun onResponse(call: Call, response: Response) {
@@ -101,8 +105,21 @@ class Figranium @JvmOverloads constructor(
                     if (it.code in 300..399) { close(FigraniumException(it.code, "REDIRECT_NOT_ALLOWED", message = "Refusing HTTP redirect for a Figranium stream")); return }
                     if (!it.isSuccessful) { close(error(it.body.string(), it)); return }
                     val lines = mutableListOf<String>()
-                    try { it.body.charStream().buffered().forEachLine { line -> if (line.isEmpty()) { parseSse(lines)?.let(::trySend); lines.clear() } else lines += line }; parseSse(lines)?.let(::trySend); close() }
-                    catch (e: IOException) { close(e) }
+                    try {
+                        // Do not drop execution events when the collector is slower than the network.
+                        it.body.charStream().buffered().use { reader ->
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (line.isEmpty()) {
+                                    val event = parseSse(lines)
+                                    lines.clear()
+                                    if (event != null && trySendBlocking(event).isFailure) return
+                                } else lines += line
+                            }
+                            parseSse(lines)?.let { event -> trySendBlocking(event) }
+                        }
+                        close()
+                    } catch (e: IOException) { close(e) }
                 }
             }
         })
@@ -110,8 +127,9 @@ class Figranium @JvmOverloads constructor(
     }.flowOn(Dispatchers.IO)
 
     private fun parseSse(lines: List<String>): StreamEvent<JsonElement>? {
-        val raw = lines.filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trimStart() }
-        if (raw.isBlank()) return null
+        val payload = lines.filter { it == "data" || it.startsWith("data:") }
+        if (payload.isEmpty()) return null
+        val raw = payload.joinToString("\n") { it.substringAfter(':', "").removePrefix(" ") }
         val data = runCatching { json.parseToJsonElement(raw) }.getOrElse { JsonPrimitive(raw) }
         return StreamEvent(data, lines.firstOrNull { it.startsWith("event:") }?.removePrefix("event:")?.trim(), lines.firstOrNull { it.startsWith("id:") }?.removePrefix("id:")?.trim(), lines.firstOrNull { it.startsWith("retry:") }?.removePrefix("retry:")?.trim()?.toIntOrNull(), raw)
     }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Use the canonical `POST /api/tasks/{id}/api` endpoint for saved Task execution, compatible with Browsers v1.
+- Preserve every SSE execution event when collectors are slow and honor stream timeout options.
 
 - Preserve the distinction between omitted, explicit `null` (fresh), and named `cookieStateId` values when decoding and re-encoding Tasks; add round-trip tests.
 - Added session-only `tasks.deleteVersion(id, versionId)` for Figranium v0.21 Task version deletion, with response, encoding and CSRF regression coverage.

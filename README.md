@@ -59,11 +59,11 @@ val result = client.runTask<JsonElement>(
     ExecuteTaskOptions(variables = mapOf("query" to JsonPrimitive("Kotlin SDK"))),
 )
 
-Saved Task execution uses `POST /api/tasks/{id}/api` with an API key authorized for `tasks:run`. The old path is retired in Browsers v1.
-
 println(result.data)
 println(result.outcome) // success | error | stopped | crashed | anti_bot
 ```
+
+Saved Task execution uses `POST /api/tasks/{id}/api` with an API key authorized for `tasks:run`. The old path is retired in Browsers v1.
 
 `baseUrl` defaults to `http://localhost:11345`. API keys use `Authorization: Bearer`; use `FigraniumAuthentication.ApiKey(key, "x-api-key")` for deployments that expect that header.
 
@@ -165,7 +165,7 @@ client.executions.watch("execution-id").collect { execution ->
 
 `Flow` collection is cancellable, so streams close automatically with the calling coroutine. The execution stream requires a workspace session and a run ID; an API key alone cannot open `/api/executions/stream`.
 
-`client.executions.list()` selects the workspace-session route when authenticated with `Session`, or the `results:read` API-key route otherwise. Set `apiKeyRoute` explicitly to override it. The server's numeric HTTP execution statuses are decoded as strings for compatibility. `client.executions.getFullResult("execution-id")` retrieves a retained complete result as `JsonElement`; scoped API keys need `results:read` and access to that execution's Task.
+`client.executions.list()` selects the workspace-session route when authenticated with `Session`, or the API-key route (requires `tasks:run`) otherwise. Set `apiKeyRoute` explicitly to override it. The server's numeric HTTP execution statuses are decoded as strings for compatibility. `client.executions.getFullResult("execution-id")` retrieves a retained complete result as `JsonElement`; scoped API keys need `tasks:run` and access to that execution's Task.
 
 ## Error handling
 
@@ -191,7 +191,7 @@ Pass `RequestOptions(headers = ..., timeoutMillis = ...)` to any resource call t
 | `cookieStates` | Session-only list/get/create/rename/update/delete browser storage states |
 | `apiKeys` | Session-only scoped API-key list/create/rename/revoke (v0.21+) |
 | `executions` | List, inspect, stop, delete, clear, stream, and watch runs |
-| `schedules` | Configure, describe, disable, and inspect schedules |
+| `schedules` | Configure, describe, disable, and inspect schedules (workspace session required) |
 | `captures` | List/delete recordings and screenshots |
 | `cabinets` | Manage intercepted downloads and other files |
 | `execution` | Direct `scrape`, `agent`, and `headful` execution endpoints |

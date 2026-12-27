@@ -1,6 +1,8 @@
 package dev.figranium.sdk
 
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,6 +14,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ExecutionStreamCompatibilityTest {
+    @Test fun slowCollectorReceivesEveryEventInOrder() = runBlocking {
+        val payload = (0 until 500).joinToString("") { "id: $it\ndata: $it\n\n" } + "data:   indented\n\n"
+        val transport = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(payload.toResponseBody("text/event-stream".toMediaType()))
+                .build()
+        }.build()
+        val client = Figranium(authentication = FigraniumAuthentication.Session, httpClient = transport)
+        val events = client.executions.stream("large-run").onEach { delay(1) }.toList()
+        assertEquals(501, events.size)
+        assertEquals((0 until 500).map { it.toString() }, events.dropLast(1).map { it.id })
+        assertEquals("  indented", events.last().raw)
+    }
+
     @Test fun executionStreamIncludesEncodedRunId() = runBlocking {
         val requests = mutableListOf<Request>()
         val transport = OkHttpClient.Builder().addInterceptor { chain ->
