@@ -1,0 +1,5 @@
+{
+  "tag": "v0.3.1",
+  "target": "7c066643dbd110bea0f9e01e109b86df97f8d609",
+  "notes": "### Browsers 1.0 compatibility\n- Use the canonical saved Task execution route, correct named-state serialization and Cabinet handling.\n- Preserve ordered execution streaming under backpressure and handle stream timeouts."
+}
